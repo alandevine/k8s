@@ -1,0 +1,108 @@
+# https://kubernetes.io/docs/concepts/services-networking/service/
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: maintainerr
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: maintainerr
+                port:
+                  number: 5055
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: maintainerr
+  namespace: media
+spec:
+  selector:
+    app: maintainerr
+  type: ClusterIP
+  ports:
+    - name: maintainerr
+      protocol: TCP
+      port: 80
+      targetPort: 6246
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: maintainerr
+  namespace: media
+  labels:
+    app: maintainerr
+spec:
+  selector:
+    matchLabels:
+      app: maintainerr
+  replicas: 1
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/default-container: maintainerr
+      labels:
+        app: maintainerr
+    spec:
+      containers:
+        - name: maintainerr
+          image: ghcr.io/jorenn92/maintainerr:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 6246
+              name: maintainerr
+          volumeMounts:
+            - name: overseerr
+              mountPath: /app/config
+      volumes:
+        - name: overseerr
+          persistentVolumeClaim:
+            claimName: overseerr
+      restartPolicy: Always
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: maintainerr
+  namespace: media
+  labels:
+    app: maintainerr
+spec:
+  storageClassName: default
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: maintainerr
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  storageClassName: local-path
+  local:
+    path: /mnt/disks/ssd1/maintainerr
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - k8s-node-1
