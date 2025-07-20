@@ -1,0 +1,96 @@
+# --- prowlarr-deployment.yaml ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prowlarr
+  namespace: media
+  labels:
+    app: prowlarr
+spec:
+  selector:
+    matchLabels:
+      app: prowlarr
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: prowlarr
+    spec:
+      securityContext:
+        runAsUser: 0 # Required due to host setup
+        runAsGroup: 0
+        fsGroup: 0
+      containers:
+        - name: prowlarr
+          image: linuxserver/prowlarr:develop
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 512Mi
+          ports:
+            - containerPort: 9696
+              name: web-ui
+          env:
+            - name: PGID
+              value: "1000"
+            - name: PUID
+              value: "1000"
+            - name: TZ
+              value: "Europe/Dublin"
+          volumeMounts:
+            - name: prowlarr-config
+              mountPath: /config
+            - name: watch-downloads
+              mountPath: /downloads
+          securityContext:
+            capabilities:
+              add: ["NET_ADMIN"] # Equivalent to cap_add: NET_ADMIN
+      volumes:
+        - name: prowlarr-config
+          hostPath:
+            path: /media/prowlarr
+            type: DirectoryOrCreate
+        - name: watch-downloads
+          hostPath:
+            path: /media/downloads/watch
+            type: DirectoryOrCreate
+---
+# --- prowlarr-service.yaml ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prowlarr
+  namespace: media
+  labels:
+    app: prowlarr
+spec:
+  selector:
+    app: prowlarr
+  type: ClusterIP
+  ports:
+    - name: web-ui
+      protocol: TCP
+      port: 9696
+      targetPort: 9696
+---
+# --- prowlarr-ingress.yaml ---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prowlarr
+  namespace: media
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /prowlarr # Example path for ingress
+            pathType: Prefix
+            backend:
+              service:
+                name: prowlarr
+                port:
+                  number: 9696

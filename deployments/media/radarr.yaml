@@ -1,0 +1,99 @@
+# --- radarr-deployment.yaml ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: radarr
+  namespace: media
+  labels:
+    app: radarr
+spec:
+  selector:
+    matchLabels:
+      app: radarr
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: radarr
+    spec:
+      securityContext:
+        runAsUser: 0 # Required due to host setup
+        runAsGroup: 0
+        fsGroup: 0
+      containers:
+        - name: radarr
+          image: linuxserver/radarr:latest
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 512Mi
+          ports:
+            - containerPort: 7878
+              name: web-ui
+          env:
+            - name: PGID
+              value: "1000" # These might not be used if runAsUser/Group: 0, but good to keep
+            - name: PUID
+              value: "1000" # For compatibility with linuxserver.io images
+            - name: TZ
+              value: "Europe/Dublin"
+          volumeMounts:
+            - name: radarr-config
+              mountPath: /config
+            - name: movies-data
+              mountPath: /movies
+            - name: completed-downloads
+              mountPath: /downloads/completed
+      volumes:
+        - name: radarr-config
+          hostPath:
+            path: /media/radarr
+            type: DirectoryOrCreate
+        - name: movies-data
+          hostPath:
+            path: /media/Video/Movies
+            type: DirectoryOrCreate
+        - name: completed-downloads
+          hostPath:
+            path: /media/downloads/completed
+            type: DirectoryOrCreate
+---
+# --- radarr-service.yaml ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: radarr
+  namespace: media
+  labels:
+    app: radarr
+spec:
+  selector:
+    app: radarr
+  type: ClusterIP
+  ports:
+    - name: web-ui
+      protocol: TCP
+      port: 7878
+      targetPort: 7878
+---
+# --- radarr-ingress.yaml ---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: radarr
+  namespace: media
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /radarr # Example path for ingress
+            pathType: Prefix
+            backend:
+              service:
+                name: radarr
+                port:
+                  number: 7878

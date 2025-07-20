@@ -1,0 +1,83 @@
+# --- samba-deployment.yaml ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: samba
+  namespace: media
+  labels:
+    app: samba
+spec:
+  selector:
+    matchLabels:
+      app: samba
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: samba
+    spec:
+      securityContext:
+        runAsUser: 0 # Required for samba operations and NET_ADMIN
+        # runAsGroup: 0
+        # fsGroup: 0
+      containers:
+        - name: samba
+          image: dperson/samba:latest
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 512Mi # From docker-compose deploy limits
+          ports:
+            - containerPort: 139
+              name: netbios-ssn
+            - containerPort: 445
+              name: microsoft-ds
+          env:
+            - name: USERID
+              value: "1000"
+            - name: GROUPID
+              value: "1000"
+            - name: SHARE
+              value: "Media;/media"
+            - name: TZ
+              value: "Europe/Dublin"
+          volumeMounts:
+            - name: media-share
+              mountPath: /media
+          securityContext:
+            # privileged: true # Often needed for Samba if NET_ADMIN isn't enough, or for complex setups
+            capabilities:
+              add: ["NET_ADMIN"] # Generally required for network interfaces
+      volumes:
+        - name: media-share
+          hostPath:
+            path: /media
+            type: Directory
+---
+# --- samba-service.yaml ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: samba
+  namespace: media
+  labels:
+    app: samba
+spec:
+  selector:
+    app: samba
+  type: LoadBalancer # Use LoadBalancer to expose SMB ports directly if your cluster supports it (e.g., MetalLB)
+  # Or use NodePort if you want to access via host IP and a specific port.
+  # For local network access, ClusterIP + HostNetwork is also an option, but more complex.
+  ports:
+    - name: netbios-ssn
+      protocol: TCP
+      port: 139
+      targetPort: 139
+    - name: microsoft-ds
+      protocol: TCP
+      port: 445
+      targetPort: 445

@@ -1,0 +1,81 @@
+# --- transmission-deployment.yaml ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: transmission
+  namespace: media
+  labels:
+    app: transmission
+spec:
+  selector:
+    matchLabels:
+      app: transmission
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: transmission
+    spec:
+      securityContext:
+        runAsUser: 0
+      containers:
+        - name: transmission
+          image: haugene/transmission-openvpn:latest
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          ports:
+            - containerPort: 9091
+              name: web-ui
+          env:
+            - name: OPENVPN_PROVIDER
+              value: "NORDVPN"
+            - name: OPENVPN_CONFIG
+              value: "ireland"
+            - name: OPENVPN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: openvpn
+                  key: OPENVPN_USERNAME
+            - name: OPENVPN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: openvpn
+                  key: OPENVPN_PASSWORD
+            - name: NORDVPN_COUNTRY
+              value: "IE"
+            - name: NORDVPN_CATEGORY
+              value: "legacy_p2p"
+            - name: NORDVPN_PROTOCOL
+              value: "tcp"
+            - name: NORDVPN_SERVER
+              value: "ie103.nordvpn.com"
+            - name: WEBPROXY_ENABLED
+              value: "false"
+            - name: LOCAL_NETWORK
+              value: "192.168.0.0/16"
+            - name: TRANSMISSION_WEB_UI
+              value: "flood-for-transmission"
+          volumeMounts:
+            - name: transmission-data
+              mountPath: /downloads
+            - name: localtime
+              mountPath: /etc/localtime
+              readOnly: true
+          securityContext:
+            capabilities:
+              add: ["NET_ADMIN"]
+      volumes:
+        - name: transmission-data
+          hostPath:
+            path: /media/downloads
+            type: DirectoryOrCreate
+        - name: localtime
+          hostPath:
+            path: /etc/localtime
+            type: File

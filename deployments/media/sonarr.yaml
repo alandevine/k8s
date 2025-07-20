@@ -1,0 +1,99 @@
+# --- sonarr-deployment.yaml ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sonarr
+  namespace: media
+  labels:
+    app: sonarr
+spec:
+  selector:
+    matchLabels:
+      app: sonarr
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: sonarr
+    spec:
+      securityContext:
+        runAsUser: 0 # Required due to host setup
+        runAsGroup: 0
+        fsGroup: 0
+      containers:
+        - name: sonarr
+          image: linuxserver/sonarr:latest
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 512Mi
+          ports:
+            - containerPort: 8989
+              name: web-ui
+          env:
+            - name: PGID
+              value: "1000"
+            - name: PUID
+              value: "1000"
+            - name: TZ
+              value: "Europe/Dublin"
+          volumeMounts:
+            - name: sonarr-config
+              mountPath: /config
+            - name: tv-data
+              mountPath: /tv
+            - name: completed-downloads
+              mountPath: /downloads/completed
+      volumes:
+        - name: sonarr-config
+          hostPath:
+            path: /media/sonarr
+            type: DirectoryOrCreate
+        - name: tv-data
+          hostPath:
+            path: /media/Video/TV
+            type: DirectoryOrCreate
+        - name: completed-downloads
+          hostPath:
+            path: /media/downloads/completed
+            type: DirectoryOrCreate
+---
+# --- sonarr-service.yaml ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sonarr
+  namespace: media
+  labels:
+    app: sonarr
+spec:
+  selector:
+    app: sonarr
+  type: ClusterIP
+  ports:
+    - name: web-ui
+      protocol: TCP
+      port: 8989
+      targetPort: 8989
+---
+# --- sonarr-ingress.yaml ---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sonarr
+  namespace: media
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /sonarr # Example path for ingress
+            pathType: Prefix
+            backend:
+              service:
+                name: sonarr
+                port:
+                  number: 8989
