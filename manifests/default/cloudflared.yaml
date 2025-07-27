@@ -22,10 +22,10 @@ spec:
         - image: cloudflare/cloudflared:latest
           name: cloudflared
           env:
-            # Defines an environment variable for the tunnel token.
             - name: TUNNEL_TOKEN
               valueFrom:
                 secretKeyRef:
+                  # TODO: implement smarter secrets handling
                   name: cloudflared-tunnel-token
                   key: token
           command:
@@ -40,8 +40,6 @@ spec:
             - run
           livenessProbe:
             httpGet:
-              # Cloudflared has a /ready endpoint which returns 200 if and only if
-              # it has an active connection to Cloudflare's network.
               path: /ready
               port: 2000
             failureThreshold: 1
