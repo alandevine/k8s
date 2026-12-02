@@ -56,7 +56,7 @@ spec:
     spec:
       containers:
         - name: maintainerr
-          image: ghcr.io/jorenn92/maintainerr:latest
+          image: ghcr.io/maintainerr/maintainerr:latest
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 6246
